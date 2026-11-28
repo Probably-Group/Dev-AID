@@ -44,14 +44,25 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install Opengrep
+        # Pinned + sha256-verified (was `curl install.sh | bash` of `main`, i.e. whatever
+        # release was newest). Digest from the GitHub release asset (`gh api
+        # repos/opengrep/opengrep/releases/tags/v2.0.0 --jq '.assets[].digest'`), 2026-11-28;
+        # v2.0.0 chosen over v2.1.0 (published 2026-11-25) for a 7-day cooldown.
+        env:
+          OPENGREP_VERSION: "2.0.0"
+          OPENGREP_SHA256: "37e93f4da5fd04a18c5c1febbdd12f7e98dfccd4d0c9cf2593bcb25eeb462da0"  # pragma: allowlist secret
         run: |
-          # Install Opengrep (open-source fork of Semgrep OSS) via official method - latest
-          curl -fsSL https://raw.githubusercontent.com/opengrep/opengrep/main/install.sh | bash
-          # The installer places the binary at ~/.opengrep/cli/latest/opengrep
-          # (the symlink target). Add that directory — and the legacy ~/.local/bin —
-          # to PATH so subsequent steps can invoke `opengrep`.
+          set -euo pipefail
+          curl -fsSL -o /tmp/opengrep \
+            "https://github.com/opengrep/opengrep/releases/download/v${OPENGREP_VERSION}/opengrep_linux_x86"
+          echo "${OPENGREP_SHA256}  /tmp/opengrep" | sha256sum -c -
+          mkdir -p "$HOME/.opengrep/cli/latest"
+          install -m 0755 /tmp/opengrep "$HOME/.opengrep/cli/latest/opengrep"
+          # Same location the upstream installer used, plus the legacy ~/.local/bin,
+          # so subsequent steps can invoke `opengrep`.
           echo "$HOME/.opengrep/cli/latest" >> "$GITHUB_PATH"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           # Verify install for fast-fail diagnostics
@@ -62,10 +73,14 @@ jobs:
           # gitleaks-action@v2 requires a paid license for organizations.
           # Install the gitleaks binary directly from GitHub releases instead
           # (the binary itself is OSS / MIT-licensed; only the GH Action wrapper is gated).
+          set -euo pipefail
           GITLEAKS_VERSION=8.30.1
+          # sha256 of the release asset (GitHub asset digest), verified before extraction.
+          GITLEAKS_SHA256=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  # pragma: allowlist secret
           curl -sSfL \
             "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
             -o /tmp/gitleaks.tar.gz
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
           sudo mv /tmp/gitleaks /usr/local/bin/gitleaks
           gitleaks version
@@ -151,16 +166,16 @@ jobs:
       - name: Generate Security Summary
         if: always()
         run: |
-          echo "# 🔒 Security Scan Results" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "# 🔒 Security Scan Results" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
 
           # Gitleaks
           if [ -f "gitleaks-report.json" ]; then
             LEAKS=$(jq 'length' gitleaks-report.json)
             if [ "$LEAKS" -gt 0 ]; then
-              echo "## ❌ Gitleaks: $LEAKS secret(s) found" >> $GITHUB_STEP_SUMMARY
+              echo "## ❌ Gitleaks: $LEAKS secret(s) found" >> "$GITHUB_STEP_SUMMARY"
             else
-              echo "## ✅ Gitleaks: No secrets found" >> $GITHUB_STEP_SUMMARY
+              echo "## ✅ Gitleaks: No secrets found" >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
 
@@ -169,13 +184,13 @@ jobs:
             VULNS=$(jq '[.Results[]?.Vulnerabilities[]?] | length' trivy-fs.json)
             MISCONFIGS=$(jq '[.Results[]?.Misconfigurations[]?] | length' trivy-fs.json)
             SECRETS=$(jq '[.Results[]?.Secrets[]?] | length' trivy-fs.json)
-            echo "## 🛡️ Trivy: $VULNS CVEs, $MISCONFIGS misconfigs, $SECRETS secrets" >> $GITHUB_STEP_SUMMARY
+            echo "## 🛡️ Trivy: $VULNS CVEs, $MISCONFIGS misconfigs, $SECRETS secrets" >> "$GITHUB_STEP_SUMMARY"
           fi
 
           # Opengrep
           if [ -f "opengrep.json" ]; then
             FINDINGS=$(jq '.results | length' opengrep.json)
-            echo "## 🔍 Opengrep: $FINDINGS finding(s) (340+ rules)" >> $GITHUB_STEP_SUMMARY
+            echo "## 🔍 Opengrep: $FINDINGS finding(s) (340+ rules)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Check for critical issues

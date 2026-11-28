@@ -9,7 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-(no unreleased changes — see [1.6.1] below for the most recent shipped work)
+### Security
+- **zizmor as a blocking local gate** on GitHub Actions config (`scripts/zizmor-gate.sh`,
+  zizmor 1.33.1 pinned, fail-closed), run first by the hook from
+  `.dev-aid/scripts/setup-git-hooks.sh` and listed in `.pre-commit-config.yaml`.
+  Local, not a CI job (owner decision 2026-11-28).
+- **Workflow hardening from its 40 findings:** `persist-credentials: false` on every checkout
+  except auto-resolve-conflicts (it pushes with that token; ignore recorded inline);
+  step outputs reach `github-script` and `run:` through `env:` instead of `${{ }}`
+  (auto-fix-issues, auto-triage-issues, release-gate); top-level `permissions: contents: read`
+  in pr-check and windows-compat; unused `security-events: write` dropped from
+  dependency-security; no pip cache in release-gate. Opengrep is installed as a pinned v2.0.0
+  binary checked against its sha256 instead of `curl install.sh | bash` from `main`, and the
+  gitleaks tarball in security.yml is sha256-checked before extraction.
 
 ---
 

@@ -53,6 +53,8 @@ cd Dev-AID
 # ✓ Black formatting   ✓ Flake8 linting
 # ✓ MyPy type checking ✓ Pytest + coverage
 # ✓ Shellcheck         (for bash scripts)
+# ✓ zizmor            (GitHub Actions config; blocking, runs first —
+#                       needs `pipx install zizmor==1.33.1` and `gh auth login`)
 ```
 
 **Manual checks before pushing:**

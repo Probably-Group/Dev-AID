@@ -9,6 +9,7 @@ The orchestration module (`.dev-aid/orchestration/`) has pre-commit hooks that r
 - **Flake8** linter — check for unused imports (F401), undefined names (F821), import order (E402)
 - **MyPy** strict — always use parameterized generics (`Dict[str, Any]` not bare `dict`); never remove `type: ignore` comments without testing that MyPy passes without them
 - **Pytest** with coverage — minimum 80% coverage threshold
+- **zizmor** on CI config, run FIRST on every commit (`scripts/zizmor-gate.sh`, from the hook `.dev-aid/scripts/setup-git-hooks.sh` installs and from `.pre-commit-config.yaml`; local only, owner decision 2026-11-28). Fails closed without zizmor 1.33.1; online audits use `gh auth token` when `.github/` is staged.
 
 ### Common mistakes to avoid
 - When changing error messages in shared utility modules, search for and update all test assertions that match on those messages (e.g., `pytest.raises(ValueError, match="...")`)

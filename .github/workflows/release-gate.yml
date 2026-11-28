@@ -26,6 +26,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
           fetch-depth: 0  # Full history for Gitleaks
+          persist-credentials: false
 
       - name: Run Gitleaks (Full History)
         # Gitleaks doesn't support 'release' event, skip for releases
@@ -54,9 +55,21 @@ jobs:
       #     sarif_file: 'trivy-release-fs.sarif'
 
       - name: Install Opengrep
+        # Pinned + sha256-verified (was `curl install.sh | bash` of `main`, i.e. whatever
+        # release was newest). Digest from the GitHub release asset (`gh api
+        # repos/opengrep/opengrep/releases/tags/v2.0.0 --jq '.assets[].digest'`), 2026-11-28;
+        # v2.0.0 chosen over v2.1.0 (published 2026-11-25) for a 7-day cooldown.
+        env:
+          OPENGREP_VERSION: "2.0.0"
+          OPENGREP_SHA256: "37e93f4da5fd04a18c5c1febbdd12f7e98dfccd4d0c9cf2593bcb25eeb462da0"  # pragma: allowlist secret
         run: |
-          curl -fsSL https://raw.githubusercontent.com/opengrep/opengrep/main/install.sh | bash
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          set -euo pipefail
+          curl -fsSL -o /tmp/opengrep \
+            "https://github.com/opengrep/opengrep/releases/download/v${OPENGREP_VERSION}/opengrep_linux_x86"
+          echo "${OPENGREP_SHA256}  /tmp/opengrep" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          install -m 0755 /tmp/opengrep "$HOME/.local/bin/opengrep"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Run Opengrep SAST (340+ Rules)
         continue-on-error: true
@@ -67,7 +80,7 @@ jobs:
           # - p/secrets: Hardcoded credentials
           # - p/ci: CI/CD security (GitHub Actions, etc)
           # - p/cwe-top-25: MITRE CWE Top 25 vulnerabilities
-          $HOME/.local/bin/opengrep scan \
+          "$HOME/.local/bin/opengrep" scan \
             --config p/default \
             --config p/security-audit \
             --config p/secrets \
@@ -78,8 +91,8 @@ jobs:
       - name: Security Summary
         if: always()
         run: |
-          echo "# 🔒 Release Security Scan" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "# 🔒 Release Security Scan" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
 
           # Trivy Results
           if [ -f "trivy-release-fs.json" ]; then
@@ -87,14 +100,14 @@ jobs:
             HIGH=$(jq -r '[.Results[]?.Vulnerabilities[]? | select(.Severity == "HIGH")] | length' trivy-release-fs.json)
             MEDIUM=$(jq -r '[.Results[]?.Vulnerabilities[]? | select(.Severity == "MEDIUM")] | length' trivy-release-fs.json)
 
-            echo "## 📊 Trivy - Vulnerability Count" >> $GITHUB_STEP_SUMMARY
-            echo "- 🔴 Critical: $CRITICAL" >> $GITHUB_STEP_SUMMARY
-            echo "- 🟠 High: $HIGH" >> $GITHUB_STEP_SUMMARY
-            echo "- 🟡 Medium: $MEDIUM" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "## 📊 Trivy - Vulnerability Count" >> "$GITHUB_STEP_SUMMARY"
+            echo "- 🔴 Critical: $CRITICAL" >> "$GITHUB_STEP_SUMMARY"
+            echo "- 🟠 High: $HIGH" >> "$GITHUB_STEP_SUMMARY"
+            echo "- 🟡 Medium: $MEDIUM" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
 
             if [ "$CRITICAL" -gt 0 ]; then
-              echo "❌ **RELEASE BLOCKED**: Critical CVEs found!" >> $GITHUB_STEP_SUMMARY
+              echo "❌ **RELEASE BLOCKED**: Critical CVEs found!" >> "$GITHUB_STEP_SUMMARY"
               TRIVY_BLOCK=1
             fi
           fi
@@ -105,25 +118,25 @@ jobs:
             SAST_ERROR=$(jq -r '[.results[] | select(.extra.severity == "ERROR")] | length' opengrep-release.json 2>/dev/null || echo "0")
             SAST_WARNING=$(jq -r '[.results[] | select(.extra.severity == "WARNING")] | length' opengrep-release.json 2>/dev/null || echo "0")
 
-            echo "## 🔍 Opengrep - SAST Findings (340+ rules)" >> $GITHUB_STEP_SUMMARY
-            echo "- 🔴 Error: $SAST_ERROR" >> $GITHUB_STEP_SUMMARY
-            echo "- 🟡 Warning: $SAST_WARNING" >> $GITHUB_STEP_SUMMARY
-            echo "- Total: $SAST_TOTAL" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "## 🔍 Opengrep - SAST Findings (340+ rules)" >> "$GITHUB_STEP_SUMMARY"
+            echo "- 🔴 Error: $SAST_ERROR" >> "$GITHUB_STEP_SUMMARY"
+            echo "- 🟡 Warning: $SAST_WARNING" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Total: $SAST_TOTAL" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
 
             if [ "$SAST_ERROR" -gt 0 ]; then
-              echo "⚠️ **Warning**: $SAST_ERROR SAST error(s) found (review recommended)" >> $GITHUB_STEP_SUMMARY
+              echo "⚠️ **Warning**: $SAST_ERROR SAST error(s) found (review recommended)" >> "$GITHUB_STEP_SUMMARY"
             fi
           else
-            echo "## 🔍 Opengrep - SAST" >> $GITHUB_STEP_SUMMARY
-            echo "✅ No SAST findings or scan did not run" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "## 🔍 Opengrep - SAST" >> "$GITHUB_STEP_SUMMARY"
+            echo "✅ No SAST findings or scan did not run" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
           fi
 
           # Final verdict
           if [ "${TRIVY_BLOCK:-0}" = "1" ]; then
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "❌ **RELEASE BLOCKED**: Critical security issues found!" >> $GITHUB_STEP_SUMMARY
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "❌ **RELEASE BLOCKED**: Critical security issues found!" >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
@@ -144,12 +157,15 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
         with:
           python-version: ${{ matrix.python-version }}
-          cache: 'pip'
+          # No pip cache in a release workflow: a cache entry written by another
+          # run would be restored into release validation (zizmor cache-poisoning).
 
       - name: Install dependencies
         run: |
@@ -176,6 +192,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Generate SBOM with Trivy
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1  # v0.35.0
@@ -208,8 +226,9 @@ jobs:
         if: github.event_name == 'release'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_EVENT_RELEASE_TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          TAG_NAME="${{ github.event.release.tag_name }}"
+          TAG_NAME="${GITHUB_EVENT_RELEASE_TAG_NAME}"
 
           # Upload both formats to release
           gh release upload "$TAG_NAME" sbom-cyclonedx.json --clobber
@@ -220,21 +239,21 @@ jobs:
       - name: SBOM Summary
         if: always()
         run: |
-          echo "# 📦 SBOM Generation" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "# 📦 SBOM Generation" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
 
           if [ -f "sbom-cyclonedx.json" ]; then
             # Count dependencies
             TOTAL_DEPS=$(jq -r '.components | length' sbom-cyclonedx.json)
-            echo "- **Total Components**: $TOTAL_DEPS" >> $GITHUB_STEP_SUMMARY
+            echo "- **Total Components**: $TOTAL_DEPS" >> "$GITHUB_STEP_SUMMARY"
 
             # Show top dependencies
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "### Top Dependencies:" >> $GITHUB_STEP_SUMMARY
-            jq -r '.components[:10] | .[] | "- \(.name)@\(.version // "unknown")"' sbom-cyclonedx.json >> $GITHUB_STEP_SUMMARY
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "### Top Dependencies:" >> "$GITHUB_STEP_SUMMARY"
+            jq -r '.components[:10] | .[] | "- \(.name)@\(.version // "unknown")"' sbom-cyclonedx.json >> "$GITHUB_STEP_SUMMARY"
 
-            echo "" >> $GITHUB_STEP_SUMMARY
-            echo "✅ SBOM generated in CycloneDX and SPDX formats" >> $GITHUB_STEP_SUMMARY
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "✅ SBOM generated in CycloneDX and SPDX formats" >> "$GITHUB_STEP_SUMMARY"
           fi
 
   docs-check:
@@ -244,6 +263,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Run Lychee (Link Checker)
         uses: lycheeverse/lychee-action@8646ba30535128ac92d33dfc9133794bfdd9b411  # v2.8.0
@@ -271,11 +292,11 @@ jobs:
       - name: Link Check Summary
         if: always()
         run: |
-          echo "# 🔗 Documentation Link Check" >> $GITHUB_STEP_SUMMARY
+          echo "# 🔗 Documentation Link Check" >> "$GITHUB_STEP_SUMMARY"
           if [ -f "lychee/out.md" ]; then
-            cat lychee/out.md >> $GITHUB_STEP_SUMMARY
+            cat lychee/out.md >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "✅ All links valid!" >> $GITHUB_STEP_SUMMARY
+            echo "✅ All links valid!" >> "$GITHUB_STEP_SUMMARY"
           fi
 
   release-gate-summary:
@@ -287,30 +308,30 @@ jobs:
     steps:
       - name: Check results
         run: |
-          echo "# 🚀 Release Gate Results" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "# 🚀 Release Gate Results" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
 
           SECURITY="${{ needs.deep-security.result }}"
           CROSS_PLATFORM="${{ needs.cross-platform-tests.result }}"
           SBOM="${{ needs.sbom-generation.result }}"
           DOCS="${{ needs.docs-check.result }}"
 
-          echo "- 🔒 Security Scan: **$SECURITY**" >> $GITHUB_STEP_SUMMARY
-          echo "- 🖥️  Cross-Platform Tests: **$CROSS_PLATFORM**" >> $GITHUB_STEP_SUMMARY
-          echo "- 📦 SBOM Generation: **$SBOM**" >> $GITHUB_STEP_SUMMARY
-          echo "- 📚 Docs Link Check: **$DOCS**" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "- 🔒 Security Scan: **$SECURITY**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 🖥️  Cross-Platform Tests: **$CROSS_PLATFORM**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 📦 SBOM Generation: **$SBOM**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 📚 Docs Link Check: **$DOCS**" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
 
           if [[ "$SECURITY" == "failure" || "$CROSS_PLATFORM" == "failure" || "$SBOM" == "failure" ]]; then
-            echo "❌ **RELEASE GATE FAILED**" >> $GITHUB_STEP_SUMMARY
-            echo "Do not publish this release until all checks pass." >> $GITHUB_STEP_SUMMARY
+            echo "❌ **RELEASE GATE FAILED**" >> "$GITHUB_STEP_SUMMARY"
+            echo "Do not publish this release until all checks pass." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           else
-            echo "✅ **RELEASE GATE PASSED**" >> $GITHUB_STEP_SUMMARY
-            echo "This release is ready for production." >> $GITHUB_STEP_SUMMARY
+            echo "✅ **RELEASE GATE PASSED**" >> "$GITHUB_STEP_SUMMARY"
+            echo "This release is ready for production." >> "$GITHUB_STEP_SUMMARY"
 
             if [[ "$DOCS" == "failure" ]]; then
-              echo "" >> $GITHUB_STEP_SUMMARY
-              echo "⚠️  **Warning**: Documentation link check failed (non-blocking)" >> $GITHUB_STEP_SUMMARY
+              echo "" >> "$GITHUB_STEP_SUMMARY"
+              echo "⚠️  **Warning**: Documentation link check failed (non-blocking)" >> "$GITHUB_STEP_SUMMARY"
             fi
           fi

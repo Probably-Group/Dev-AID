@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
@@ -88,16 +90,20 @@ jobs:
           SUGGESTED_LABELS=$(echo "$SUGGESTED_LABELS" | sed 's/^,//' | sed 's/,,*/,/g')
 
           # Export for next steps
-          echo "complexity=$COMPLEXITY" >> $GITHUB_OUTPUT
-          echo "suggested_labels=$SUGGESTED_LABELS" >> $GITHUB_OUTPUT
+          echo "complexity=$COMPLEXITY" >> "$GITHUB_OUTPUT"
+          echo "suggested_labels=$SUGGESTED_LABELS" >> "$GITHUB_OUTPUT"
 
       - name: Add complexity comment
         if: steps.analyze.outputs.complexity != ''
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7.1.0
+        # Step outputs via env, read from process.env, never templated into the JS (template-injection).
+        env:
+          COMPLEXITY: ${{ steps.analyze.outputs.complexity }}
+          SUGGESTED_LABELS: ${{ steps.analyze.outputs.suggested_labels }}
         with:
           script: |
-            const complexity = '${{ steps.analyze.outputs.complexity }}';
-            const suggestedLabels = '${{ steps.analyze.outputs.suggested_labels }}'.split(',').filter(l => l);
+            const complexity = process.env.COMPLEXITY || '';
+            const suggestedLabels = (process.env.SUGGESTED_LABELS || '').split(',').filter(l => l);
 
             const complexityEmoji = {
               'trivial': '🟢',
@@ -129,9 +135,12 @@ jobs:
       - name: Apply suggested labels
         if: steps.analyze.outputs.suggested_labels != ''
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7.1.0
+        # Step outputs via env, read from process.env, never templated into the JS (template-injection).
+        env:
+          SUGGESTED_LABELS: ${{ steps.analyze.outputs.suggested_labels }}
         with:
           script: |
-            const labels = '${{ steps.analyze.outputs.suggested_labels }}'
+            const labels = (process.env.SUGGESTED_LABELS || '')
               .split(',')
               .filter(l => l.trim())
               .map(l => l.trim());

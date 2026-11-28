@@ -42,6 +42,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
@@ -90,9 +91,12 @@ jobs:
       - name: Add safety check comment
         if: steps.safety.outputs.safe == 'false'
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b  # v7.1.0
+        # Step outputs via env, read from process.env, never templated into the JS (template-injection).
+        env:
+          SAFETY_REASON: ${{ steps.safety.outputs.reason }}
         with:
           script: |
-            const reason = '${{ steps.safety.outputs.reason }}';
+            const reason = process.env.SAFETY_REASON || '';
             const issueNumber = context.issue.number || ${{ inputs.issue_number || 0 }};
             const body = `🛡️ **Auto-Fix Safety Check**\n\n` +
               `Cannot automatically fix this issue: ${reason}\n\n` +
@@ -108,8 +112,10 @@ jobs:
       - name: Exit if not safe
         if: steps.safety.outputs.safe == 'false'
         run: |
-          echo "⚠️ Issue is not safe for auto-fix: ${{ steps.safety.outputs.reason }}"
+          echo "⚠️ Issue is not safe for auto-fix: ${STEPS_SAFETY_OUTPUTS_REASON}"
           exit 0
+        env:
+          STEPS_SAFETY_OUTPUTS_REASON: ${{ steps.safety.outputs.reason }}
 
       - name: Generate solution
         id: solution

@@ -22,6 +22,15 @@ ORCH_DIR="$REPO_ROOT/.dev-aid/orchestration"
 
 echo "🔍 Running pre-commit checks..."
 
+# zizmor gate on CI config (operator decision 2026-11-28: zizmor runs locally, not as a
+# GitHub Actions job). FIRST and unconditional, before any "nothing relevant staged"
+# branch, so it cannot be skipped by what happens to be staged. Fails closed.
+echo "  → zizmor (CI config)..."
+"$REPO_ROOT/scripts/zizmor-gate.sh" || {
+    echo "❌ zizmor gate failed (see above). Install: pipx install zizmor==1.33.1"
+    exit 1
+}
+
 # Check if orchestration files are being committed
 ORCH_FILES=$(git diff --cached --name-only --diff-filter=ACM | grep "^\.dev-aid/orchestration/" || true)
 
@@ -138,6 +147,7 @@ chmod +x "$GIT_HOOKS_DIR/pre-commit"
 echo "✅ Pre-commit hook installed at: $GIT_HOOKS_DIR/pre-commit"
 echo ""
 echo "The hook will automatically run:"
+echo "  • zizmor over .github/ (blocking; online audits when CI config is staged)"
 echo "  • Black formatting check"
 echo "  • Flake8 linting"
 echo "  • MyPy type checking"

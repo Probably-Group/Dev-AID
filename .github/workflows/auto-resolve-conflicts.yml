@@ -26,6 +26,8 @@ jobs:
 
     steps:
       - name: Checkout PR
+        # zizmor: ignore[artipacked] -- the "Check for conflicts" and "Attempt auto-resolution"
+        # steps run `git fetch` and `git push origin HEAD` with the persisted checkout token.
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
         with:
           ref: ${{ github.event.pull_request.head.ref || format('refs/pull/{0}/head', inputs.pr_number) }}
@@ -201,10 +203,10 @@ jobs:
             # Push resolution
             git push origin HEAD
 
-            echo "success=true" >> $GITHUB_OUTPUT
+            echo "success=true" >> "$GITHUB_OUTPUT"
           else
             echo "❌ Auto-resolution failed - manual intervention required"
-            echo "success=false" >> $GITHUB_OUTPUT
+            echo "success=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Add resolution status comment

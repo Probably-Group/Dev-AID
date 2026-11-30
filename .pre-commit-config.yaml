@@ -78,6 +78,20 @@ repos:
         exclude: '(\.venv|venv|tests/)'
         additional_dependencies: []
 
+  # Workflow SAST (operator decision 2026-11-28): zizmor runs locally, not as a GitHub
+  # Actions job. Blocking, fail-closed; offline audits every commit, online audits
+  # (impostor commits, known-vulnerable actions) via `gh auth token` when CI config is
+  # staged. Same gate the hook from .dev-aid/scripts/setup-git-hooks.sh runs first.
+  - repo: local
+    hooks:
+      - id: zizmor-gate
+        name: zizmor (CI config)
+        entry: scripts/zizmor-gate.sh
+        language: script
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
 # Global settings
 default_stages: [commit]
 fail_fast: false

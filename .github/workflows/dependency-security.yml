@@ -19,9 +19,10 @@ on:
     - cron: '0 6 * * 1'  # Every Monday at 6 AM UTC
   workflow_dispatch:
 
+# security-events: write removed 2026-11-28 (zizmor excessive-permissions): no job
+# uploads SARIF; every scan writes a table/JSON artifact.
 permissions:
   contents: read
-  security-events: write
 
 jobs:
   python-audit:
@@ -29,6 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
@@ -41,27 +44,27 @@ jobs:
       - name: pip-audit (CVE scan)
         if: always()
         run: |
-          echo "## pip-audit Results" >> $GITHUB_STEP_SUMMARY
+          echo "## pip-audit Results" >> "$GITHUB_STEP_SUMMARY"
           if [ -f .dev-aid/orchestration/requirements.txt ]; then
             pip-audit -r .dev-aid/orchestration/requirements.txt --format json --output pip-audit-results.json 2>&1 || true
-            pip-audit -r .dev-aid/orchestration/requirements.txt --desc 2>&1 | tee -a $GITHUB_STEP_SUMMARY || true
+            pip-audit -r .dev-aid/orchestration/requirements.txt --desc 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
           elif [ -f .dev-aid/orchestration/pyproject.toml ]; then
-            cd .dev-aid/orchestration && pip-audit --desc 2>&1 | tee -a $GITHUB_STEP_SUMMARY || true
+            cd .dev-aid/orchestration && pip-audit --desc 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
           fi
 
       - name: Safety check (vulnerability scan)
         if: always()
         run: |
-          echo "## Safety Results" >> $GITHUB_STEP_SUMMARY
+          echo "## Safety Results" >> "$GITHUB_STEP_SUMMARY"
           if [ -f .dev-aid/orchestration/requirements.txt ]; then
             safety check -r .dev-aid/orchestration/requirements.txt --output json > safety-results.json 2>&1 || true
-            safety check -r .dev-aid/orchestration/requirements.txt 2>&1 | tee -a $GITHUB_STEP_SUMMARY || true
+            safety check -r .dev-aid/orchestration/requirements.txt 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
           fi
 
       - name: Bandit SAST (Python security)
         if: always()
         run: |
-          echo "## Bandit Results" >> $GITHUB_STEP_SUMMARY
+          echo "## Bandit Results" >> "$GITHUB_STEP_SUMMARY"
           bandit -r .dev-aid/orchestration/router/ .dev-aid/orchestration/agents/ \
             -f json -o bandit-results.json \
             --severity-level medium \
@@ -70,7 +73,7 @@ jobs:
           bandit -r .dev-aid/orchestration/router/ .dev-aid/orchestration/agents/ \
             --severity-level medium \
             --confidence-level medium \
-            -x .dev-aid/orchestration/tests/ 2>&1 | tee -a $GITHUB_STEP_SUMMARY || true
+            -x .dev-aid/orchestration/tests/ 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload audit results
         if: always()
@@ -88,6 +91,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Trivy license scan
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1  # v0.35.0
@@ -101,11 +106,11 @@ jobs:
       - name: Check for problematic licenses
         if: always()
         run: |
-          echo "## License Compliance" >> $GITHUB_STEP_SUMMARY
+          echo "## License Compliance" >> "$GITHUB_STEP_SUMMARY"
           if [ -f license-report.txt ]; then
-            cat license-report.txt >> $GITHUB_STEP_SUMMARY
+            cat license-report.txt >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "No license issues found" >> $GITHUB_STEP_SUMMARY
+            echo "No license issues found" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload license report
@@ -121,6 +126,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4.3.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
@@ -133,9 +140,9 @@ jobs:
       - name: Run supply chain verification
         if: always()
         run: |
-          echo "## Supply Chain Verification" >> $GITHUB_STEP_SUMMARY
+          echo "## Supply Chain Verification" >> "$GITHUB_STEP_SUMMARY"
           chmod +x .dev-aid/scripts/verify-supply-chain.sh
-          .dev-aid/scripts/verify-supply-chain.sh --ci --report supply-chain-report.json 2>&1 | tee -a $GITHUB_STEP_SUMMARY || true
+          .dev-aid/scripts/verify-supply-chain.sh --ci --report supply-chain-report.json 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload supply chain report
         if: always()

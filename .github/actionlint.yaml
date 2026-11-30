@@ -1,0 +1,8 @@
+# actionlint config. The pre-commit hook (.dev-aid/scripts/setup-git-hooks.sh) runs
+# actionlint on every staged workflow and fails on any shellcheck note.
+paths:
+  .github/workflows/release-gate.yml:
+    ignore:
+      # Style only: the summary steps append one line per echo to $GITHUB_STEP_SUMMARY
+      # inside if/else branches; grouping them into { ...; } >> file buys nothing.
+      - 'SC2129'
